@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>App Compiler — NL → App Config</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f13;
+    --surface: #18181f;
+    --surface2: #1e1e28;
+    --border: #2a2a38;
+    --text: #e8e6f0;
+    --muted: #8b89a0;
+    --purple: #7c6ff7;
+    --purple-light: #a89afa;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --teal: #2dd4bf;
+    --radius: 10px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo {
+    font-size: 20px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--purple), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    background: #2a2240;
+    color: var(--purple-light);
+    border-radius: 20px;
+    border: 1px solid #4a3f80;
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    gap: 0;
+    height: calc(100vh - 65px);
+  }
+
+  /* LEFT PANEL */
+  .left-panel {
+    width: 380px;
+    min-width: 320px;
+    border-right: 1px solid var(--border);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  textarea {
+    width: 100%;
+    height: 180px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+    padding: 14px;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s;
+    font-family: inherit;
+  }
+
+  textarea:focus { border-color: var(--purple); }
+  textarea::placeholder { color: var(--muted); }
+
+  .example-prompts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .example-btn {
+    text-align: left;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    line-height: 1.4;
+  }
+
+  .example-btn:hover {
+    border-color: var(--purple);
+    color: var(--text);
+    background: #1a1a28;
+  }
+
+  .generate-btn {
+    width: 100%;
+    padding: 14px;
+    background: var(--purple);
+    border: none;
+    border-radius: var(--radius);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .generate-btn:hover:not(:disabled) { background: #6c5fe6; transform: translateY(-1px); }
+  .generate-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* METADATA CARDS */
+  .meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .meta-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+
+  .meta-card .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .meta-card .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+
+  .status-valid { color: var(--green); }
+  .status-invalid { color: var(--red); }
+  .status-warn { color: var(--amber); }
+
+  .assumptions-list {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--amber);
+    border-radius: 8px;
+    padding: 12px;
+  }
+
+  .assumptions-list p { font-size: 12px; color: var(--amber); margin-bottom: 6px; font-weight: 600; }
+  .assumptions-list li { font-size: 12px; color: var(--muted); margin-left: 16px; line-height: 1.6; }
+
+  .errors-list {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--red);
+    border-radius: 8px;
+    padding: 12px;
+    display: none;
+  }
+
+  .errors-list p { font-size: 12px; color: var(--red); margin-bottom: 6px; font-weight: 600; }
+  .errors-list li { font-size: 12px; color: var(--muted); margin-left: 16px; line-height: 1.6; }
+
+  /* RIGHT PANEL */
+  .right-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    gap: 0;
+    background: var(--surface);
+  }
+
+  .tab {
+    padding: 14px 20px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--purple-light); border-bottom-color: var(--purple); }
+
+  .tab-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: none;
+  }
+
+  .tab-content.active { display: block; }
+
+  /* JSON VIEWER */
+  .json-viewer {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    font-family: 'Fira Code', 'Cascadia Code', 'SF Mono', monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .json-key { color: var(--purple-light); }
+  .json-str { color: var(--green); }
+  .json-num { color: var(--amber); }
+  .json-bool { color: var(--teal); }
+  .json-null { color: var(--muted); }
+
+  /* PIPELINE VISUALIZATION */
+  .pipeline-vis {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .stage-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transition: border-color 0.3s;
+  }
+
+  .stage-card.done { border-color: var(--green); }
+  .stage-card.running { border-color: var(--purple); animation: pulse 1.2s ease-in-out infinite; }
+  .stage-card.error { border-color: var(--red); }
+
+  @keyframes pulse {
+    0%, 100% { border-color: var(--purple); }
+    50% { border-color: var(--purple-light); }
+  }
+
+  .stage-num {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .stage-card.done .stage-num { background: #0f2d1a; border-color: var(--green); color: var(--green); }
+  .stage-card.running .stage-num { background: #1a1040; border-color: var(--purple); color: var(--purple-light); }
+
+  .stage-info { flex: 1; }
+  .stage-name { font-size: 14px; font-weight: 600; }
+  .stage-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .stage-time { font-size: 12px; color: var(--muted); }
+
+  .stage-arrow {
+    text-align: center;
+    color: var(--border);
+    font-size: 18px;
+    margin: -4px 0;
+  }
+
+  /* PLACEHOLDER */
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .placeholder-icon { font-size: 48px; opacity: 0.4; }
+  .placeholder h3 { font-size: 16px; color: var(--text); }
+  .placeholder p { font-size: 13px; max-width: 300px; line-height: 1.6; }
+
+  .copy-btn {
+    position: sticky;
+    top: 0;
+    float: right;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    margin-bottom: 8px;
+    transition: all 0.15s;
+    z-index: 10;
+  }
+
+  .copy-btn:hover { border-color: var(--purple); color: var(--text); }
+
+  /* EVAL SECTION */
+  .eval-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .eval-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    text-align: center;
+  }
+
+  .eval-card .big { font-size: 28px; font-weight: 700; color: var(--purple-light); }
+  .eval-card .label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  .eval-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .eval-table th { text-align: left; padding: 8px 12px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--border); }
+  .eval-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .eval-table tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .pill-green { background: #0f2d1a; color: var(--green); }
+  .pill-red { background: #2d0f0f; color: var(--red); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚙ AppCompiler</div>
+  <div class="badge">NL → App Config</div>
+</header>
+
+<div class="main">
+
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <div>
+      <div class="section-label" style="margin-bottom:10px">App Description</div>
+      <textarea id="prompt-input" placeholder="Describe the app you want to build...
+
+Example: Build a CRM with login, contacts, dashboard, role-based access for admin and users, and analytics for admins."></textarea>
+    </div>
+
+    <div class="example-prompts">
+      <div class="section-label" style="margin-bottom:6px">Quick examples</div>
+      <button class="example-btn" onclick="setPrompt(this)">Build a CRM with login, contacts, dashboard, role-based access for admin and users, and analytics for admins.</button>
+      <button class="example-btn" onclick="setPrompt(this)">E-commerce store with products, cart, checkout, orders, and admin panel. Payments via Stripe.</button>
+      <button class="example-btn" onclick="setPrompt(this)">Task management app like Trello — boards, lists, cards, team members, deadlines.</button>
+      <button class="example-btn" onclick="setPrompt(this)">Build an app</button>
+    </div>
+
+    <button class="generate-btn" id="generate-btn" onclick="generate()">
+      <div class="spinner" id="spinner"></div>
+      <span id="btn-text">Generate App Config</span>
+    </button>
+
+    <!-- METADATA -->
+    <div id="meta-section" style="display:none; flex-direction:column; gap:12px;">
+      <div class="section-label">Pipeline Metrics</div>
+
+      <div class="meta-grid">
+        <div class="meta-card">
+          <div class="label">Total Time</div>
+          <div class="value" id="meta-latency">—</div>
+        </div>
+        <div class="meta-card">
+          <div class="label">Schema Valid</div>
+          <div class="value" id="meta-valid">—</div>
+        </div>
+        <div class="meta-card">
+          <div class="label">Repair Attempts</div>
+          <div class="value" id="meta-retries">—</div>
+        </div>
+        <div class="meta-card">
+          <div class="label">Errors Found</div>
+          <div class="value" id="meta-errors">—</div>
+        </div>
+      </div>
+
+      <div class="assumptions-list" id="assumptions-section" style="display:none">
+        <p>⚠ Assumptions Made</p>
+        <ul id="assumptions-list"></ul>
+      </div>
+
+      <div class="errors-list" id="errors-section">
+        <p>✗ Validation Errors</p>
+        <ul id="errors-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('pipeline', this)">Pipeline</div>
+      <div class="tab" onclick="switchTab('intent', this)">Intent</div>
+      <div class="tab" onclick="switchTab('design', this)">Design</div>
+      <div class="tab" onclick="switchTab('schema', this)">Full Schema</div>
+      <div class="tab" onclick="switchTab('eval', this)">Evaluation</div>
+    </div>
+
+    <!-- PIPELINE TAB -->
+    <div class="tab-content active" id="tab-pipeline">
+      <div id="pipeline-placeholder" class="placeholder">
+        <div class="placeholder-icon">⚙</div>
+        <h3>No output yet</h3>
+        <p>Enter an app description and click Generate to run the 4-stage compiler pipeline.</p>
+      </div>
+
+      <div class="pipeline-vis" id="pipeline-stages" style="display:none">
+        <div class="stage-card" id="stage1-card">
+          <div class="stage-num" id="stage1-num">1</div>
+          <div class="stage-info">
+            <div class="stage-name">Intent Extraction</div>
+            <div class="stage-desc">Parse user prompt → entities, roles, features, flows</div>
+          </div>
+          <div class="stage-time" id="stage1-time"></div>
+        </div>
+        <div class="stage-arrow">↓</div>
+        <div class="stage-card" id="stage2-card">
+          <div class="stage-num" id="stage2-num">2</div>
+          <div class="stage-info">
+            <div class="stage-name">System Design</div>
+            <div class="stage-desc">Architecture, data model, auth design, key flows</div>
+          </div>
+          <div class="stage-time" id="stage2-time"></div>
+        </div>
+        <div class="stage-arrow">↓</div>
+        <div class="stage-card" id="stage3-card">
+          <div class="stage-num" id="stage3-num">3</div>
+          <div class="stage-info">
+            <div class="stage-name">Schema Generation</div>
+            <div class="stage-desc">UI config + API endpoints + DB schema + auth rules</div>
+          </div>
+          <div class="stage-time" id="stage3-time"></div>
+        </div>
+        <div class="stage-arrow">↓</div>
+        <div class="stage-card" id="stage4-card">
+          <div class="stage-num" id="stage4-num">4</div>
+          <div class="stage-info">
+            <div class="stage-name">Validation + Repair</div>
+            <div class="stage-desc">Cross-layer consistency check, auto-repair if needed</div>
+          </div>
+          <div class="stage-time" id="stage4-time"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- INTENT TAB -->
+    <div class="tab-content" id="tab-intent">
+      <div id="intent-placeholder" class="placeholder">
+        <div class="placeholder-icon">🎯</div>
+        <h3>No intent extracted yet</h3>
+        <p>Stage 1 output will appear here.</p>
+      </div>
+      <div id="intent-output" style="display:none">
+        <button class="copy-btn" onclick="copyJSON('intent-json')">Copy</button>
+        <pre class="json-viewer" id="intent-json"></pre>
+      </div>
+    </div>
+
+    <!-- DESIGN TAB -->
+    <div class="tab-content" id="tab-design">
+      <div id="design-placeholder" class="placeholder">
+        <div class="placeholder-icon">🏗</div>
+        <h3>No design generated yet</h3>
+        <p>Stage 2 output will appear here.</p>
+      </div>
+      <div id="design-output" style="display:none">
+        <button class="copy-btn" onclick="copyJSON('design-json')">Copy</button>
+        <pre class="json-viewer" id="design-json"></pre>
+      </div>
+    </div>
+
+    <!-- SCHEMA TAB -->
+    <div class="tab-content" id="tab-schema">
+      <div id="schema-placeholder" class="placeholder">
+        <div class="placeholder-icon">📋</div>
+        <h3>No schema generated yet</h3>
+        <p>Full UI + API + DB + Auth config will appear here.</p>
+      </div>
+      <div id="schema-output" style="display:none">
+        <button class="copy-btn" onclick="copyJSON('schema-json')">Copy</button>
+        <pre class="json-viewer" id="schema-json"></pre>
+      </div>
+    </div>
+
+    <!-- EVAL TAB -->
+    <div class="tab-content" id="tab-eval">
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div>
+          <div class="section-label" style="margin-bottom:10px">Batch Evaluation</div>
+          <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">Run multiple prompts at once to measure pipeline reliability and success rate.</p>
+          <textarea id="eval-prompts" style="height:140px; font-size:12px;" placeholder="Enter one prompt per line...
+
+Build a CRM app
+Create an e-commerce platform
+Build an app
+Make a todo list"></textarea>
+          <button class="generate-btn" style="margin-top:10px" onclick="runEval()">
+            <span>Run Evaluation</span>
+          </button>
+        </div>
+
+        <div id="eval-results" style="display:none">
+          <div class="eval-grid" id="eval-summary-grid"></div>
+          <div class="section-label" style="margin-bottom:10px">Per-Prompt Results</div>
+          <table class="eval-table">
+            <thead>
+              <tr>
+                <th>Prompt</th>
+                <th>Result</th>
+                <th>Repairs</th>
+                <th>Latency</th>
+              </tr>
+            </thead>
+            <tbody id="eval-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+
+function setPrompt(btn) {
+  document.getElementById('prompt-input').value = btn.textContent.trim();
+}
+
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+function colorizeJSON(obj) {
+  const raw = JSON.stringify(obj, null, 2);
+  return raw
+    .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)/g, match => {
+      if (match.endsWith(':')) return `<span class="json-key">${match}</span>`;
+      return `<span class="json-str">${match}</span>`;
+    })
+    .replace(/\b(true|false)\b/g, '<span class="json-bool">$1</span>')
+    .replace(/\bnull\b/g, '<span class="json-null">null</span>')
+    .replace(/\b(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b/g, '<span class="json-num">$1</span>');
+}
+
+function copyJSON(id) {
+  const text = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = event.target;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  });
+}
+
+function showStage(n, status, timeMs) {
+  const card = document.getElementById(`stage${n}-card`);
+  const num = document.getElementById(`stage${n}-num`);
+  const time = document.getElementById(`stage${n}-time`);
+  card.className = 'stage-card ' + status;
+  if (status === 'done') num.textContent = '✓';
+  if (timeMs) time.textContent = timeMs + 'ms';
+}
+
+async function generate() {
+  const prompt = document.getElementById('prompt-input').value.trim();
+  if (!prompt) return;
+
+  const btn = document.getElementById('generate-btn');
+  const spinner = document.getElementById('spinner');
+  const btnText = document.getElementById('btn-text');
+
+  btn.disabled = true;
+  spinner.style.display = 'block';
+  btnText.textContent = 'Running pipeline...';
+
+  // Reset pipeline UI
+  document.getElementById('pipeline-placeholder').style.display = 'none';
+  const stages = document.getElementById('pipeline-stages');
+  stages.style.display = 'flex';
+
+  [1,2,3,4].forEach(n => {
+    document.getElementById(`stage${n}-card`).className = 'stage-card';
+    document.getElementById(`stage${n}-num`).textContent = n;
+    document.getElementById(`stage${n}-time`).textContent = '';
+  });
+
+  // Animate stages (simulated — real timing comes from API)
+  showStage(1, 'running');
+
+  try {
+    const res = await fetch(`${API}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+
+    const data = await res.json();
+    const meta = data.metadata || {};
+    const timings = meta.stage_timings || {};
+
+    // Update stage cards
+    showStage(1, data.success ? 'done' : 'error', timings.stage1_intent_ms);
+    showStage(2, data.success ? 'done' : 'error', timings.stage2_design_ms);
+    showStage(3, data.success ? 'done' : 'error', timings.stage3_schema_ms);
+    showStage(4, (data.success && meta.valid) ? 'done' : 'error', timings.stage4_validation_ms);
+
+    if (data.success) {
+      // Metadata panel
+      const metaSection = document.getElementById('meta-section');
+      metaSection.style.display = 'flex';
+
+      document.getElementById('meta-latency').textContent =
+        meta.total_latency_ms ? (meta.total_latency_ms / 1000).toFixed(1) + 's' : '—';
+
+      const validEl = document.getElementById('meta-valid');
+      validEl.textContent = meta.valid ? '✓ Yes' : '✗ No';
+      validEl.className = 'value ' + (meta.valid ? 'status-valid' : 'status-invalid');
+
+      document.getElementById('meta-retries').textContent = meta.repair_attempts ?? 0;
+
+      const errCount = (meta.errors_found || []).length;
+      document.getElementById('meta-errors').textContent = errCount;
+
+      // Assumptions
+      const assumptions = meta.assumptions || [];
+      if (assumptions.length > 0) {
+        document.getElementById('assumptions-section').style.display = 'block';
+        const list = document.getElementById('assumptions-list');
+        list.innerHTML = assumptions.map(a => `<li>${a}</li>`).join('');
+      }
+
+      // Errors
+      const errors = meta.errors_found || [];
+      if (errors.length > 0) {
+        document.getElementById('errors-section').style.display = 'block';
+        const list = document.getElementById('errors-list');
+        list.innerHTML = errors.map(e => `<li>${e}</li>`).join('');
+      }
+
+      // Intent tab
+      if (data.output?.intent) {
+        document.getElementById('intent-placeholder').style.display = 'none';
+        const out = document.getElementById('intent-output');
+        out.style.display = 'block';
+        document.getElementById('intent-json').innerHTML = colorizeJSON(data.output.intent);
+      }
+
+      // Design tab
+      if (data.output?.design) {
+        document.getElementById('design-placeholder').style.display = 'none';
+        const out = document.getElementById('design-output');
+        out.style.display = 'block';
+        document.getElementById('design-json').innerHTML = colorizeJSON(data.output.design);
+      }
+
+      // Schema tab
+      if (data.output?.schema) {
+        document.getElementById('schema-placeholder').style.display = 'none';
+        const out = document.getElementById('schema-output');
+        out.style.display = 'block';
+        document.getElementById('schema-json').innerHTML = colorizeJSON(data.output.schema);
+      }
+    }
+
+  } catch (err) {
+    alert('Error: ' + err.message + '\n\nMake sure the backend is running on localhost:8000');
+    [1,2,3,4].forEach(n => showStage(n, 'error'));
+  }
+
+  btn.disabled = false;
+  spinner.style.display = 'none';
+  btnText.textContent = 'Generate App Config';
+}
+
+async function runEval() {
+  const raw = document.getElementById('eval-prompts').value.trim();
+  const prompts = raw.split('\n').map(p => p.trim()).filter(p => p.length > 0);
+  if (prompts.length === 0) return alert('Add at least one prompt');
+
+  try {
+    const res = await fetch(`${API}/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompts })
+    });
+    const data = await res.json();
+    const s = data.summary;
+
+    document.getElementById('eval-results').style.display = 'block';
+    document.getElementById('eval-summary-grid').innerHTML = `
+      <div class="eval-card"><div class="big">${s.success_rate}</div><div class="label">Success Rate</div></div>
+      <div class="eval-card"><div class="big">${s.total_repair_attempts}</div><div class="label">Total Repairs</div></div>
+      <div class="eval-card"><div class="big">${s.avg_retries_per_request}</div><div class="label">Avg Retries</div></div>
+    `;
+
+    const tbody = document.getElementById('eval-table-body');
+    tbody.innerHTML = data.results.map(r => `
+      <tr>
+        <td style="max-width:280px;color:var(--muted)">${r.prompt}</td>
+        <td><span class="pill ${r.success ? 'pill-green' : 'pill-red'}">${r.success ? 'Success' : 'Failed'}</span></td>
+        <td>${r.repair_attempts}</td>
+        <td>${(r.latency_ms / 1000).toFixed(1)}s</td>
+      </tr>
+    `).join('');
+
+  } catch(err) {
+    alert('Error: ' + err.message);
+  }
+}
+</script>
+</body>
+</html>
